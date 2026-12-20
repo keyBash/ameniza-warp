@@ -1,0 +1,7 @@
+[Unit]
+Description=Restore FI selective routing
+After=fi-direct.service docker.service
+Wants=fi-direct.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fi-direct ensure

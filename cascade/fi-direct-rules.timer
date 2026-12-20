@@ -1,0 +1,8 @@
+[Unit]
+Description=Check FI selective routing
+[Timer]
+OnBootSec=12s
+OnUnitActiveSec=30s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

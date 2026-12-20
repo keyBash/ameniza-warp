@@ -1,0 +1,43 @@
+#!/bin/bash
+set -eu
+cd /etc/fi-direct
+lib=/usr/local/lib/fi-direct
+file=fi-direct-domains.txt
+case "${1:-status}" in
+ ensure)
+  systemctl is-active --quiet fi-direct || systemctl start fi-direct
+  "$lib/fi-rules.sh" check 2>/dev/null || "$lib/fi-rules.sh";;
+ rollback)
+  systemctl disable --now fi-direct-rules.timer
+  systemctl stop fi-direct-rules.service
+  "$lib/fi-rules.sh" remove
+  systemctl disable --now fi-direct.service;;
+ enable)
+  systemctl enable --now fi-direct.service fi-direct-rules.timer
+  "$0" ensure;;
+ list) cat "$file";;
+ test) "$lib/fi-probe.sh";;
+ status) systemctl is-active fi-direct fi-direct-rules.timer; "$lib/fi-rules.sh" check; iptables -t mangle -vnL FIDIRECT;;
+ reload|add|remove)
+  source network
+  exec 9>/run/fi-direct-update.lock
+  flock 9
+  cp "$file" domains.new
+  if [[ $1 != reload ]]; then
+    [[ $2 =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || exit 2
+    if [[ $1 == add ]]; then echo "$2" >> domains.new; else awk -v n="$2" '$0!=n' "$file" > domains.new; fi
+  fi
+  sort -u -o domains.new domains.new
+  python3 "$lib/fi-config.py" domains.new "$WAN" "$WAN_IP" > config.new.json
+  "$lib/sing-box" check -c config.new.json
+  cp config.json config.prev
+  mv config.new.json config.json
+  if systemctl restart fi-direct && sleep 1 && systemctl is-active --quiet fi-direct; then
+    mv domains.new "$file"
+  else
+    mv config.prev config.json
+    systemctl restart fi-direct
+    exit 1
+  fi;;
+ *) echo "fi-direct list|add DOMAIN|remove DOMAIN|reload|status|test|rollback|enable"; exit 2;;
+esac
